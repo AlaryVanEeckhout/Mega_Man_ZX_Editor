@@ -1279,17 +1279,28 @@ class MainWindow(QtWidgets.QMainWindow):
         self.level_editpannel.layout().setContentsMargins(0,0,0,0)
         self.level_editpannel.layout().setSpacing(0)
 
+        self.layout_level_save = QtWidgets.QGridLayout()
+
         self.button_level_save = QtWidgets.QPushButton("Save level", self.level_editpannel)
         self.button_level_save.setMaximumWidth(75)
         self.button_level_save.setToolTip("Save this level's changes")
         self.button_level_save.pressed.connect(self.save_level)
         self.button_level_save.setDisabled(True)
 
+        self.button_level_export = QtWidgets.QPushButton("Export level data...", self.level_editpannel)
+        self.button_level_export.setToolTip("Export level tiles as images")
+        self.button_level_export.pressed.connect(self.exportLevelCall)
+        self.button_level_export.setDisabled(True)
+
         self.button_level_load = QtWidgets.QPushButton("Load level", self.level_editpannel)
         self.button_level_load.setMaximumWidth(75)
         self.button_level_load.setToolTip("Load tileset(s) and layout. May take some time")
         self.button_level_load.pressed.connect(self.loadLevel)
         self.button_level_load.setDisabled(True)
+
+        self.layout_level_save.addWidget(self.button_level_save, 0, 0)
+        self.layout_level_save.addWidget(self.button_level_load, 0, 1)
+        self.layout_level_save.addWidget(self.button_level_export, 1, 0, 1, 2)
 
         self.field_level_subarea_id = lib.widget.BetterSpinBox(self.level_editpannel)
         self.field_level_subarea_id.isInt = True
@@ -1606,8 +1617,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.layout_level_areaName.addWidget(self.lineedit_level_tilesetName)
 
         self.layout_level_area = QtWidgets.QHBoxLayout()
-        self.layout_level_area.addWidget(self.button_level_save)
-        self.layout_level_area.addWidget(self.button_level_load)
+        self.layout_level_area.addItem(self.layout_level_save)
         self.layout_level_area.addItem(self.layout_level_areaName)
         self.layout_level_area.addItem(self.layout_level_type)
         self.layout_level_area.addWidget(self.group_radar_tilesetType)
@@ -2352,6 +2362,7 @@ class MainWindow(QtWidgets.QMainWindow):
             widget = self.layout_level_area.itemAt(i).widget()
             if not widget in [None, self.button_level_save, self.dropdown_level_type]:
                 widget.setEnabled(True)
+        self.button_level_load.setEnabled(True)
         for widget in self.findChildren(QtWidgets.QWidget):
             widget.blockSignals(False)
 
@@ -2381,6 +2392,9 @@ class MainWindow(QtWidgets.QMainWindow):
             widget = self.layout_level_area.itemAt(i).widget()
             if widget != None:
                 widget.setEnabled(False)
+        self.button_level_save.setEnabled(False)
+        self.button_level_load.setEnabled(False)
+        self.button_level_export.setEnabled(False)
         self.unloadTilesets()
         for widget in self.findChildren(QtWidgets.QWidget):
             widget.blockSignals(True)
@@ -4987,6 +5001,7 @@ class MainWindow(QtWidgets.QMainWindow):
         returns 0 if successful, returns 1 if there is a problem.
         """
         self.button_level_save.setDisabled(True)
+        self.button_level_export.setEnabled(False)
         self.field_level_subarea_id.setDisabled(True)
         self.lineedit_level_tilesetName.setDisabled(True)
         if self.dropdown_level_area.currentText() == "":
@@ -5498,6 +5513,7 @@ class MainWindow(QtWidgets.QMainWindow):
             print("cannot load empty level data!")
             return
         self.loadScreenLayouts()
+        self.button_level_export.setEnabled(True)
         self.field_level_subarea_id.setEnabled(True)
         self.lineedit_level_tilesetName.setEnabled(True)
         file = self.levelEdited_object
@@ -6153,6 +6169,36 @@ class MainWindow(QtWidgets.QMainWindow):
         if grid:
             view.createGrid(self.tile_width, self.tile_height)
 
+    def exportLevelCall(self):
+        dialog = QtWidgets.QFileDialog(
+                        self,
+                        "Save tileset to image(s)",
+                        "",
+                        "(*.png)",
+                        options=QtWidgets.QFileDialog.Option.DontUseNativeDialog,
+                        )
+        dialog.setFileMode(QtWidgets.QFileDialog.FileMode.Directory)
+        dialog.setLabelText(QtWidgets.QFileDialog.DialogLabel.Accept, "Save")
+        if dialog.exec():
+            path = dialog.selectedFiles()[0]
+            print(path)
+            for i in range(self.tabs_level_tileset.count()):
+                tab = self.tabs_level_tileset.widget(i)
+                view: lib.widget.TilesetView = tab.children()[0]
+                print(tab.objectName())
+                qimage = QtGui.QImage(16*view.item_columns, 16*math.ceil(len(view.metaTiles)/view.item_columns), QtGui.QImage.Format.Format_ARGB32)
+                qimage.fill(QtCore.Qt.GlobalColor.transparent)
+                painter = QtGui.QPainter(qimage)
+                for metaTile_i, metaTile in enumerate(view.metaTiles):
+                    painter.drawPixmap((metaTile_i%view.item_columns)*16,(metaTile_i//view.item_columns)*16, metaTile.pixmap())
+                painter.end()
+                qimage.save(path + f"/{self.levelEdited_ovl_object.tilesetName.removesuffix(".bin")}_{tab.objectName()}.png")
+            QtWidgets.QMessageBox.information(
+                self,
+                "Export Status",
+                "Export Complete!"
+            )
+
     def extract(self, data: bytes, name="", path="", format="", compress=["", ""]):
         """Returns whether or not the operation was successful"""
         ext = ""
@@ -6191,8 +6237,11 @@ class MainWindow(QtWidgets.QMainWindow):
                         data[text_i] = bytes(text, "utf-8")
                 except AssertionError: # not a real dialogue file
                     data = bytes(lib.dialogue.DialogueFile.binToText(data), "utf-8")
-            elif format == "Bitmap":
-                ext = ".bmp"
+            elif format in ["Bitmap", "PNG", "JPG", "JPEG", "PPM", "XBM", "XPM"]:
+                if format == "Bitmap":
+                    ext = ".bmp"
+                else:
+                    ext = "." + format.lower()
                 # round up to ensure data is not lost
                 tiles = math.ceil(len(data)/(self.tile_width*self.tile_height))
                 rows = math.ceil(tiles/self.tiles_per_row)
