@@ -199,6 +199,7 @@ class Overlay:
     
     def toBytes(self):
         # Table
+        self.data[self.struct_address+0x00:self.struct_address+0x04] = int.to_bytes(self.subarea_id, 4, 'little')
         tilesetName_bin = self.tilesetName.encode()
         tilesetName_bin += bytes(0x08-len(tilesetName_bin))
         print(tilesetName_bin)

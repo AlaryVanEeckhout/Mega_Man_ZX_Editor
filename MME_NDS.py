@@ -1291,6 +1291,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.button_level_load.pressed.connect(self.loadLevel)
         self.button_level_load.setDisabled(True)
 
+        self.field_level_subarea_id = lib.widget.BetterSpinBox(self.level_editpannel)
+        self.field_level_subarea_id.isInt = True
+        self.field_level_subarea_id.setRange(0, 0xFFFF)
+        self.field_level_subarea_id.setToolTip("The ID of this level's area")
+        self.field_level_subarea_id.valueChanged.connect(lambda: self.button_level_save.setEnabled(True))
+        self.field_level_subarea_id.setDisabled(True)
+
         self.dropdown_level_area = QtWidgets.QComboBox(self.level_editpannel)
         self.dropdown_level_area.setPlaceholderText("Select...")
         self.dropdown_level_area.setToolTip("Choose an overlay to load")
@@ -1300,7 +1307,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.lineedit_level_tilesetName = QtWidgets.QLineEdit("N/A", self.level_editpannel)
         self.lineedit_level_tilesetName.setToolTip("The name of the asset file that is used")
         self.lineedit_level_tilesetName.setMaxLength(8)
-        self.lineedit_level_tilesetName.setMaximumWidth(self.lineedit_level_tilesetName.fontMetrics().averageCharWidth()*self.lineedit_level_tilesetName.maxLength())
+        self.lineedit_level_tilesetName.setMaximumWidth(self.lineedit_level_tilesetName.fontMetrics().boundingRectChar("m").width()*self.lineedit_level_tilesetName.maxLength())
         self.lineedit_level_tilesetName.textChanged.connect(lambda: self.button_level_save.setEnabled(True))
         self.lineedit_level_tilesetName.setDisabled(True)
 
@@ -1592,8 +1599,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.layout_metaTile_attr.addWidget(self.checkbox_metaTile_attrPlat)
 
         self.layout_level_areaName = QtWidgets.QVBoxLayout()
-        self.layout_level_areaName.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
-        self.layout_level_areaName.setContentsMargins(0,24,0,0)
+        self.layout_level_areaName.setAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter)
+        self.layout_level_areaName.setContentsMargins(0,0,0,0)
+        self.layout_level_areaName.addWidget(self.field_level_subarea_id)
         self.layout_level_areaName.addWidget(self.dropdown_level_area)
         self.layout_level_areaName.addWidget(self.lineedit_level_tilesetName)
 
@@ -2365,6 +2373,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.button_tweak_save.setDisabled(True)
         self.field_address.hide()
         self.label_file_size.hide()
+        self.field_level_subarea_id.setDisabled(True)
         self.lineedit_level_tilesetName.setDisabled(True)
         self.lineedit_level_tilesetName.setText("N/A")
         self.dropdown_level_area.setEnabled(False)
@@ -4978,6 +4987,7 @@ class MainWindow(QtWidgets.QMainWindow):
         returns 0 if successful, returns 1 if there is a problem.
         """
         self.button_level_save.setDisabled(True)
+        self.field_level_subarea_id.setDisabled(True)
         self.lineedit_level_tilesetName.setDisabled(True)
         if self.dropdown_level_area.currentText() == "":
             return 1 # error code
@@ -5042,14 +5052,18 @@ class MainWindow(QtWidgets.QMainWindow):
         self.dropdown_level_type.setCurrentIndex(0)
         self.dropdown_level_type.setEnabled(self.dropdown_level_area.currentIndex() != -1)
         self.lineedit_level_tilesetName.blockSignals(True)
+        self.field_level_subarea_id.blockSignals(True)
         if self.levelEdited_ovl_object is not None:
+            self.field_level_subarea_id.setValue(self.levelEdited_ovl_object.subarea_id)
             self.lineedit_level_tilesetName.setText(self.levelEdited_ovl_object.tilesetName)
             self.checkbox_level_layout0.setEnabled(self.levelEdited_ovl_object.screenLayout0.size > self.levelEdited_ovl_object.screenLayout0.size_header)
             self.checkbox_level_layout1.setEnabled(self.levelEdited_ovl_object.screenLayout1.size > self.levelEdited_ovl_object.screenLayout1.size_header)
             self.checkbox_level_layout2.setEnabled(self.levelEdited_ovl_object.screenLayout2.size > self.levelEdited_ovl_object.screenLayout2.size_header)
             self.checkbox_level_layout3.setEnabled(self.levelEdited_ovl_object.screenLayout3.size > self.levelEdited_ovl_object.screenLayout3.size_header)
         else:
+            self.field_level_subarea_id.setValue(0)
             self.lineedit_level_tilesetName.setText("N/A")
+        self.field_level_subarea_id.blockSignals(False)
         self.lineedit_level_tilesetName.blockSignals(False)
 
 
@@ -5484,6 +5498,7 @@ class MainWindow(QtWidgets.QMainWindow):
             print("cannot load empty level data!")
             return
         self.loadScreenLayouts()
+        self.field_level_subarea_id.setEnabled(True)
         self.lineedit_level_tilesetName.setEnabled(True)
         file = self.levelEdited_object
         level = file.levels[self.dropdown_level_type.currentIndex()]
@@ -5951,6 +5966,7 @@ class MainWindow(QtWidgets.QMainWindow):
         # Overlay
         print("Saving overlay")
         fileID_overlay = int(self.dropdown_level_area.currentText())
+        self.levelEdited_ovl_object.subarea_id = self.field_level_subarea_id.value()
         self.levelEdited_ovl_object.tilesetName = self.lineedit_level_tilesetName.text()
         overlay_bin = self.levelEdited_ovl_object.toBytes()
         overlay_og = self.rom.loadArm9Overlays([fileID_overlay])[fileID_overlay]
