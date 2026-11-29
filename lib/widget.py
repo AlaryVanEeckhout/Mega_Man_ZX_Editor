@@ -1112,7 +1112,7 @@ try:
             return super().keyPressEvent(a0)
 
         def keyReleaseEvent(self, a0):
-            if not a0.isAutoRepeat():
+            if not a0.isAutoRepeat() and a0.key() in self.keys:
                 self.key_delays.pop(self.keys.index(a0.key()))
                 self.keys.remove(a0.key())
             return super().keyReleaseEvent(a0)

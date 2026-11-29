@@ -2353,7 +2353,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.field_address.show()
         self.label_file_size.show()
         self.dropdown_level_area.blockSignals(True)
-        if self.tree_arm9Ovltable.topLevelItemCount():
+        if self.tree_arm9Ovltable.topLevelItemCount(): # assume that level overlays are strictly those loaded at the highest RAM address
             self.dropdown_level_area.addItems([item.text(0) for item in self.tree_arm9Ovltable.findItems(self.tree_arm9Ovltable.topLevelItem(self.tree_arm9Ovltable.topLevelItemCount()-1).text(1), QtCore.Qt.MatchFlag.MatchExactly, 1)])
             self.loadOvelrayStructAddressTable()
         self.dropdown_level_area.setCurrentIndex(-1)
@@ -2444,11 +2444,11 @@ class MainWindow(QtWidgets.QMainWindow):
             button_OK.pressed.connect(lambda: dialog_formatSelect.close())
             button_OK.pressed.connect(lambda: dialog_formatSelect.setResult(1))
             dialog_formatSelect.setLayout(QtWidgets.QGridLayout())
+            dialog_formatSelect.setMinimumWidth(350)
             dialog_formatSelect.layout().addWidget(dropdown_formatSelect, 0,0,1,2)
             dialog_formatSelect.layout().addWidget(dropdown_compressSelect, 1,0,1,1)
             dialog_formatSelect.layout().addWidget(dropdown_compresstypeSelect, 1,1,1,1)
             dialog_formatSelect.layout().addWidget(button_OK, 2,0,1,2)
-            dialog_formatSelect.resize(250, 200)
             if dialog_formatSelect.exec():
                 print("Selected: " + dropdown_formatSelect.currentText() + ", " + dropdown_compressSelect.currentText())
                 print("Item: " + item.text(0))
@@ -4215,6 +4215,8 @@ class MainWindow(QtWidgets.QMainWindow):
                                 self.fileDisplayState = "OAM"
                             elif any(indicator in current_name for indicator in indicator_list["Palette Animation"]):
                                 self.fileDisplayState = "PAnm"
+                            elif re.search(r"[a-z][0-9]{2}", current_name): # match naming scheme of tileset files
+                                self.fileDisplayState = "Level"
                     else:
                         self.fileDisplayState = self.viewFormatsGroup.checkedAction().text().replace("&", "")
 
@@ -4724,6 +4726,10 @@ class MainWindow(QtWidgets.QMainWindow):
                             geometry = lib.model.Geometry(model.data[gheader.geometry_offset:gheader.geometry_offset+gheader.geometry_size])
                             if self.file_content_model.isUsable:
                                 self.file_content_model.loadModel(geometry.commands, geometry.params)
+                    elif self.fileDisplayState == "Level":
+                        self.field_address.setDisabled(True)
+                        self.file_content_text.setReadOnly(True)
+                        self.file_content_text.setPlainText("Editing the tileset/screenset files directly from the File Explorer tab is not supported.\nYou can switch over to the Level Editor tab to view and edit the tileset.")
                     else:
                         self.field_address.setDisabled(True)
                         self.file_content_text.setReadOnly(True)
@@ -6170,34 +6176,67 @@ class MainWindow(QtWidgets.QMainWindow):
             view.createGrid(self.tile_width, self.tile_height)
 
     def exportLevelCall(self):
-        dialog = QtWidgets.QFileDialog(
+        dialog_formatSelect = QtWidgets.QDialog(self)
+        dialog_formatSelect.setWindowTitle("Choose export operation")
+        dialog_formatSelect.setLayout(QtWidgets.QGridLayout())
+        dropdown_formatSelect = QtWidgets.QComboBox(dialog_formatSelect)
+        dropdown_formatSelect.addItems(["Loaded Tilesets", "Active Layouts"])
+        button_OK = QtWidgets.QPushButton("OK", dialog_formatSelect)
+        button_OK.pressed.connect(lambda: dialog_formatSelect.close())
+        button_OK.pressed.connect(lambda: dialog_formatSelect.setResult(1))
+        dialog_formatSelect.setMinimumWidth(300)
+        dialog_formatSelect.layout().addWidget(dropdown_formatSelect)
+        dialog_formatSelect.layout().addWidget(button_OK)
+        if dialog_formatSelect.exec():
+            if dropdown_formatSelect.currentIndex() == 0:
+                dialog = QtWidgets.QFileDialog(
+                                self,
+                                "Save tileset to image(s)",
+                                "",
+                                "(*.png)",
+                                options=QtWidgets.QFileDialog.Option.DontUseNativeDialog,
+                                )
+                dialog.setFileMode(QtWidgets.QFileDialog.FileMode.Directory)
+                dialog.setLabelText(QtWidgets.QFileDialog.DialogLabel.Accept, "Save")
+                if dialog.exec():
+                    path = dialog.selectedFiles()[0]
+                    print(path)
+                    for i in range(self.tabs_level_tileset.count()):
+                        tab = self.tabs_level_tileset.widget(i)
+                        view: lib.widget.TilesetView = tab.children()[0]
+                        print(tab.objectName())
+                        qimage = QtGui.QImage(16*view.item_columns, 16*math.ceil(len(view.metaTiles)/view.item_columns), QtGui.QImage.Format.Format_ARGB32)
+                        qimage.fill(QtCore.Qt.GlobalColor.transparent)
+                        painter = QtGui.QPainter(qimage)
+                        for metaTile_i, metaTile in enumerate(view.metaTiles):
+                            painter.drawPixmap((metaTile_i%view.item_columns)*16,(metaTile_i//view.item_columns)*16, metaTile.pixmap())
+                        painter.end()
+                        qimage.save(path + f"/{self.levelEdited_ovl_object.tilesetName.removesuffix(".bin")}_{tab.objectName()}.png")
+                    QtWidgets.QMessageBox.information(
                         self,
-                        "Save tileset to image(s)",
-                        "",
-                        "(*.png)",
-                        options=QtWidgets.QFileDialog.Option.DontUseNativeDialog,
-                        )
-        dialog.setFileMode(QtWidgets.QFileDialog.FileMode.Directory)
-        dialog.setLabelText(QtWidgets.QFileDialog.DialogLabel.Accept, "Save")
-        if dialog.exec():
-            path = dialog.selectedFiles()[0]
-            print(path)
-            for i in range(self.tabs_level_tileset.count()):
-                tab = self.tabs_level_tileset.widget(i)
-                view: lib.widget.TilesetView = tab.children()[0]
-                print(tab.objectName())
-                qimage = QtGui.QImage(16*view.item_columns, 16*math.ceil(len(view.metaTiles)/view.item_columns), QtGui.QImage.Format.Format_ARGB32)
-                qimage.fill(QtCore.Qt.GlobalColor.transparent)
-                painter = QtGui.QPainter(qimage)
-                for metaTile_i, metaTile in enumerate(view.metaTiles):
-                    painter.drawPixmap((metaTile_i%view.item_columns)*16,(metaTile_i//view.item_columns)*16, metaTile.pixmap())
-                painter.end()
-                qimage.save(path + f"/{self.levelEdited_ovl_object.tilesetName.removesuffix(".bin")}_{tab.objectName()}.png")
-            QtWidgets.QMessageBox.information(
-                self,
-                "Export Status",
-                "Export Complete!"
-            )
+                        "Export Status",
+                        "Export Complete!"
+                    )
+            elif dropdown_formatSelect.currentIndex() == 1:
+                dialog = QtWidgets.QFileDialog(
+                                self,
+                                "Save Layout(s) to image",
+                                "",
+                                "(*.png)",
+                                options=QtWidgets.QFileDialog.Option.DontUseNativeDialog,
+                                )
+                dialog.setFileMode(QtWidgets.QFileDialog.FileMode.Directory)
+                dialog.setLabelText(QtWidgets.QFileDialog.DialogLabel.Accept, "Save")
+                if dialog.exec():
+                    path = dialog.selectedFiles()[0]
+                    print(path)
+                    qimage = QtGui.QImage(16, 16, QtGui.QImage.Format.Format_ARGB32)
+                    qimage.fill(QtCore.Qt.GlobalColor.transparent)
+                    painter = QtGui.QPainter(qimage)
+                    for item in self.gfx_view_level.scene().findChildren(lib.widget.LevelTileItem):
+                        if self.buttonGroup_view_focus.checkedId() < 0 or item.layout.id == self.buttonGroup_view_focus.checkedId():
+                            pass # todo
+                    painter.end()
 
     def extract(self, data: bytes, name="", path="", format="", compress=["", ""]):
         """Returns whether or not the operation was successful"""
