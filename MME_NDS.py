@@ -5297,7 +5297,6 @@ class MainWindow(QtWidgets.QMainWindow):
             else:
                 return (0, 4)
         if level == file.level:
-            # todo: figure out how layouts 1-3 get their Z-position, check what there is at overlay address 0x021944A2
             if self.checkbox_level_layout3.isEnabled() and self.checkbox_level_layout3.isChecked():
                 loadScreen_loop(
                     self.levelEdited_ovl_object.screenLayout3,
@@ -6200,7 +6199,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 dialog.setLabelText(QtWidgets.QFileDialog.DialogLabel.Accept, "Save")
                 if dialog.exec():
                     path = dialog.selectedFiles()[0]
-                    print(path)
+                    print(path+f"/{self.levelEdited_ovl_object.tilesetName.removesuffix(".bin")}_XXXX.png")
                     for i in range(self.tabs_level_tileset.count()):
                         tab = self.tabs_level_tileset.widget(i)
                         view: lib.widget.TilesetView = tab.children()[0]
@@ -6229,14 +6228,40 @@ class MainWindow(QtWidgets.QMainWindow):
                 dialog.setLabelText(QtWidgets.QFileDialog.DialogLabel.Accept, "Save")
                 if dialog.exec():
                     path = dialog.selectedFiles()[0]
-                    print(path)
-                    qimage = QtGui.QImage(16, 16, QtGui.QImage.Format.Format_ARGB32)
+                    name = f"{self.levelEdited_ovl_object.tilesetName.removesuffix(".bin")}_{self.buttonGroup_view_focus.checkedButton().text().lower().replace(" ", "_")}.png"
+                    print(path+"/"+name)
+                    # Use layout0 as the reference, since it's the main layer, and the other layers are the same dimensions (in most cases?)
+                    qimage = QtGui.QImage(256*self.levelEdited_ovl_object.screenLayout0.realWidth, 192*self.levelEdited_ovl_object.screenLayout0.height, QtGui.QImage.Format.Format_ARGB32)
                     qimage.fill(QtCore.Qt.GlobalColor.transparent)
                     painter = QtGui.QPainter(qimage)
-                    for item in self.gfx_view_level.scene().findChildren(lib.widget.LevelTileItem):
-                        if self.buttonGroup_view_focus.checkedId() < 0 or item.layout.id == self.buttonGroup_view_focus.checkedId():
-                            pass # todo
+                    depth_list = [None]*4 # Pre-fill the list with Nones to prevent index errors
+                    for item in self.gfx_view_level.scene().items():
+                        if not None in depth_list:
+                            depth_list = sorted(depth_list) # layers must be drawn in order from furthest back to furthest in front, so ascending zValue
+                            break
+                        if isinstance(item, lib.widget.LevelTileItem) and not item.zValue() in depth_list:
+                            depth_list[len(depth_list)-depth_list.count(None)] = item.zValue() # do the equivalent of append for a None-filled list
+                    #print(depth_list)
+                    for layer in range(4): # for each layer
+                        for item in self.gfx_view_level.scene().items():
+                            # if it's a visible tile
+                            if isinstance(item, lib.widget.LevelTileItem) and self.group_view_hide.findChild(QtWidgets.QCheckBox, f"Layout {item.layout.id}").isChecked():
+                                # and it's focused
+                                if (self.buttonGroup_view_focus.checkedId() < 0 or item.layout.id == self.buttonGroup_view_focus.checkedId()):
+                                    # and it's on the layer we are currently drawing
+                                    if item.zValue() == depth_list[layer]:
+                                        # screen_pos is a tuple with (row,column), so the y pos is first
+                                        x = 256*item.screen_pos[1]+16*(item.index%16)
+                                        y = 192*item.screen_pos[0]+16*(item.index//16)
+                                        painter.setOpacity(item.opacity())
+                                        painter.drawPixmap(x,y, item.pixmap())
                     painter.end()
+                    qimage.save(path+"/"+name)
+                    QtWidgets.QMessageBox.information(
+                        self,
+                        "Export Status",
+                        "Export Complete!"
+                    )
 
     def extract(self, data: bytes, name="", path="", format="", compress=["", ""]):
         """Returns whether or not the operation was successful"""
